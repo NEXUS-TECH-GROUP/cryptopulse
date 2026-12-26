@@ -1,0 +1,18 @@
+groups:
+  - name: cryptopulse_alerts
+    rules:
+      - alert: WorkerDown
+        expr: count(cryptopulse_worker_up == 1) < 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "No active CryptoPulse transformation workers"
+
+      - alert: DeadLetterGrowing
+        expr: increase(cryptopulse_worker_dlq_total[2m]) > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messages entering batches.dlq"

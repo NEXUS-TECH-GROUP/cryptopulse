@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CryptoPulse — Live Market Telemetry</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: #0b1020;
+            color: #e6edf3;
+            margin: 0;
+            padding: 24px;
+        }
+
+        .topbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .badge {
+            background: #12261e;
+            border: 1px solid #2ea043;
+            color: #56d364;
+            padding: 8px 14px;
+            border-radius: 999px;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .alert {
+            background: #2a171c;
+            border: 1px solid #f85149;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background: #141c33;
+            border: 1px solid #263359;
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .sym {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .price {
+            font-size: 22px;
+            margin: 8px 0;
+        }
+
+        .bull {
+            color: #3fb950;
+        }
+
+        .bear {
+            color: #f85149;
+        }
+
+        .neu {
+            color: #8b949e;
+        }
+
+        .ticker {
+            background: #141c33;
+            border: 1px solid #263359;
+            border-radius: 10px;
+            padding: 14px;
+            max-height: 260px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="topbar">
+        <div>
+            <h1 style="margin:0;">CryptoPulse Live Telemetry</h1>
+            <p id="api-status-text" style="margin:6px 0 0; color:#8b949e;">API se data aa raha hai — waiting for first
+                API tick...</p>
+        </div>
+        <div id="api-badge" class="badge">API Feed: Active</div>
+    </div>
+
+    <div id="volatility-banner" class="alert" style="display:none;"></div>
+    <div id="cards" class="grid"></div>
+    <h3>Live Event Stream (API → Staging → RabbitMQ → Worker → Redis Pub/Sub → WebSocket)</h3>
+    <div id="ticker" class="ticker"></div>
+
+    <script>
+        const state = {};
+        const cardsEl = document.getElementById("cards");
+        const tickerEl = document.getElementById("ticker");
+        const bannerEl = document.getElementById("volatility-banner");
+        const statusTextEl = document.getElementById("api-status-text");
+        const badgeEl = document.getElementById("api-badge");
+
+        function updateApiIndicator(source, ts) {
+            badgeEl.textContent = `API se data aa raha hai (${source})`;
+            statusTextEl.textContent = `API se data aa raha hai — Last source: ${source} at ${ts}`;
+        }
+
+        function renderCards() {
+            const items = Object.values(state).sort((a, b) => a.asset_symbol.localeCompare(b.asset_symbol));
+            cardsEl.innerHTML = items.map(t => {
+                const cls = t.momentum_signal === "BULLISH" ? "bull" : (t.momentum_signal === "BEARISH" ? "bear" : "neu");
+                return `
+          <div class="card">
+            <div class="sym">${t.asset_symbol} <small>(API: ${t.source})</small></div>
+            <div class="price">$${Number(t.price_usd).toLocaleString()}</div>
+            <div>PKR ${Number(t.price_pkr).toLocaleString()}</div>
+            <div>24h: <span class="${cls}">${Number(t.change_24h_pct).toFixed(2)}% (${t.momentum_signal})</span></div>
+            <div>Vol: $${Number(t.volume_m_usd).toFixed(2)}M | ${t.liquidity_tier}</div>
+          </div>`;
+            }).join("");
+
+            const volatile = items.filter(t => Math.abs(Number(t.change_24h_pct)) >= 5.0);
+            if (volatile.length > 0) {
+                bannerEl.style.display = "block";
+                bannerEl.textContent = "High Volatility Alert: " + volatile.map(v => `${v.asset_symbol} (${v.change_24h_pct}%)`).join(", ");
+            } else {
+                bannerEl.style.display = "none";
+            }
+        }
+
+        function pushTicker(ev) {
+            const line = document.createElement("div");
+            line.textContent = `[${ev.recorded_at}] API(${ev.source}) -> ${ev.asset_symbol}: $${ev.price_usd} (PKR ${ev.price_pkr}) | ${ev.momentum_signal}`;
+            tickerEl.prepend(line);
+            updateApiIndicator(ev.source, ev.recorded_at);
+        }
+
+        fetch("/api/ticks").then(r => r.json()).then(d => {
+            const ticks = d.ticks || [];
+            ticks.forEach(t => {
+                state[t.asset_symbol] = t;
+                updateApiIndicator(t.source, t.recorded_at);
+            });
+            renderCards();
+        });
+
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws/market`);
+        ws.onmessage = (e) => {
+            const ev = JSON.parse(e.data);
+            state[ev.asset_symbol] = ev;
+            renderCards();
+            pushTicker(ev);
+        };
+    </script>
+</body>
+
+</html>
