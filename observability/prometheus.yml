@@ -12,7 +12,9 @@ scrape_configs:
       - targets: ["pushgateway:9091"]
 
   - job_name: "workers"
-    dns_sd_configs:
-      - names: ["tasks.worker"]
-        type: "A"
-        port: 8001
+    static_configs:
+      - targets:
+          - "cryptopulse-worker-1:8001"
+          - "cryptopulse-worker-2:8001"
+          - "cryptopulse-worker-3:8001"
+          - "cryptopulse-worker-4:8001"

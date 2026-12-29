@@ -1,0 +1,51 @@
+{
+    "title": "CryptoPulse Pipeline Health",
+    "timezone": "utc",
+    "panels": [
+        {
+            "type": "stat",
+            "title": "Workers Up",
+            "targets": [
+                {
+                    "expr": "sum(cryptopulse_worker_up)"
+                }
+            ],
+            "gridPos": {
+                "h": 6,
+                "w": 6,
+                "x": 0,
+                "y": 0
+            }
+        },
+        {
+            "type": "stat",
+            "title": "DLQ Total",
+            "targets": [
+                {
+                    "expr": "sum(cryptopulse_worker_dlq_total)"
+                }
+            ],
+            "gridPos": {
+                "h": 6,
+                "w": 6,
+                "x": 6,
+                "y": 0
+            }
+        },
+        {
+            "type": "timeseries",
+            "title": "Batches Processed by Status",
+            "targets": [
+                {
+                    "expr": "sum by (status) (rate(cryptopulse_worker_batches_processed_total[1m]))"
+                }
+            ],
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 6
+            }
+        }
+    ]
+}
